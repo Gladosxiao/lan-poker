@@ -188,10 +188,27 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       replacement.disconnect()
     })
 
+    await t.test('supports 15 occupied seats and rejects the 16th player', async () => {
+      const extras = await Promise.all(Array.from({ length: 13 }, () => open()))
+      for (let index = 0; index < extras.length; index += 1) {
+        const response = await acknowledge(extras[index], 'player:login', { name: `Player${String(index + 3).padStart(2, '0')}` })
+        assert.equal(response.ok, true)
+      }
+      const full = await waitForState(projector, (state) => state.players.length === 15)
+      assert.equal(full.config.maxPlayers, 15)
+      assert.equal(full.stats.playerCount, 15)
+      const overflow = await open()
+      const rejected = await acknowledge(overflow, 'player:login', { name: 'Player16' })
+      assert.equal(rejected.ok, false)
+      assert.match(rejected.error, /15/)
+      assert.equal(projector.latestState.players.length, 15)
+      assert.equal(new Set(projector.latestState.players.map((player) => player.id)).size, 15)
+    })
+
     await t.test('persists player accounts and the 90/36-second timing configuration', async () => {
       await new Promise((resolve) => setTimeout(resolve, 60))
       const saved = JSON.parse(await fs.readFile(path.join(dataDir, 'game-state.json'), 'utf8'))
-      assert.equal(saved.players.length, 2)
+      assert.equal(saved.players.length, 15)
       assert.equal(saved.config.actionSeconds, 90)
       assert.equal(saved.config.nextHandSeconds, 36)
       assert.equal(saved.hand.phase, 'idle')

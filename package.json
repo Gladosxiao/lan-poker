@@ -12,6 +12,9 @@
     "test": "npm run test:engine && npm run test:server",
     "test:engine": "node --test tests/engine.test.mjs",
     "test:server": "node --test tests/server.test.mjs",
+    "test:browser": "npm run build && node tests/browser/run.mjs",
+    "test:browser:install": "node tests/browser/run.mjs --install",
+    "test:all": "npm test && npm run test:browser",
     "preview": "vite preview",
     "start": "node server/index.js"
   },
@@ -30,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.56.1",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
