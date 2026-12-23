@@ -21,8 +21,8 @@ export const DEFAULT_CONFIG = {
   smallBlind: 50,
   bigBlind: 100,
   loanAmount: 5000,
-  actionSeconds: 30,
-  nextHandSeconds: 12,
+  actionSeconds: 90,
+  nextHandSeconds: 36,
   autoNext: true,
 };
 
@@ -53,6 +53,61 @@ function createDeck() {
     [deck[index], deck[target]] = [deck[target], deck[index]];
   }
   return deck;
+}
+
+function validatedConfig(patch, base = DEFAULT_CONFIG) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('配置格式无效');
+  const next = { ...base };
+  const numeric = ['initialChips', 'smallBlind', 'bigBlind', 'loanAmount', 'actionSeconds', 'nextHandSeconds'];
+  numeric.forEach((key) => {
+    if (patch[key] !== undefined) {
+      const value = Math.floor(Number(patch[key]));
+      const limits = {
+        initialChips: [100, 1000000], smallBlind: [1, 10000], bigBlind: [2, 20000],
+        loanAmount: [100, 1000000], actionSeconds: [10, 120], nextHandSeconds: [5, 120],
+      }[key];
+      if (!Number.isFinite(value) || value < limits[0] || value > limits[1]) throw new Error(`${key} 设置无效`);
+      next[key] = value;
+    }
+  });
+  if (patch.maxPlayers !== undefined && patch.maxPlayers !== DEFAULT_CONFIG.maxPlayers) throw new Error('maxPlayers 设置无效');
+  if (patch.autoNext !== undefined) {
+    if (typeof patch.autoNext !== 'boolean') throw new Error('autoNext 设置无效');
+    next.autoNext = patch.autoNext;
+  }
+  if (next.bigBlind < next.smallBlind * 2) throw new Error('大盲至少应是小盲的 2 倍');
+  return next;
+}
+
+function validatedSavedConfig(saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('牌局存档格式无效');
+  if (saved.version !== 1) throw new Error('牌局存档版本不受支持');
+  if (!Array.isArray(saved.players) || !saved.hand || !Array.isArray(saved.hand.players)
+    || !Array.isArray(saved.hand.board) || !Array.isArray(saved.deck ?? [])
+    || !saved.stats || !Array.isArray(saved.events ?? [])) throw new Error('牌局存档结构无效');
+  const ids = new Set();
+  const tokens = new Set();
+  saved.players.forEach((player) => {
+    const valid = player && typeof player.id === 'string' && player.id
+      && typeof player.token === 'string' && player.token
+      && typeof player.name === 'string' && player.name
+      && Number.isSafeInteger(player.stack) && player.stack >= 0
+      && Number.isSafeInteger(player.debt) && player.debt >= 0
+      && Number.isSafeInteger(player.loans) && player.loans >= 0
+      && player.stats && ['hands', 'wins', 'voluntaryHands', 'folds', 'raises', 'totalWon', 'totalWagered', 'biggestPot']
+        .every((key) => Number.isSafeInteger(player.stats[key]) && player.stats[key] >= 0);
+    if (!valid || ids.has(player.id) || tokens.has(player.token)) throw new Error('牌局存档中的玩家账目无效');
+    ids.add(player.id);
+    tokens.add(player.token);
+  });
+  if (!Number.isSafeInteger(saved.handNumber) || saved.handNumber < 0
+    || saved.hand.players.some((player) => !player || !ids.has(player.id)
+      || !Number.isSafeInteger(player.totalBet) || player.totalBet < 0)
+    || ['completedHands', 'totalPot', 'bankIssued', 'bankRepaid']
+      .some((key) => !Number.isSafeInteger(saved.stats[key]) || saved.stats[key] < 0)) {
+    throw new Error('牌局存档中的手牌或统计无效');
+  }
+  return validatedConfig({ ...DEFAULT_CONFIG, ...saved.config });
 }
 
 function nextItem(items, fromId, predicate = () => true) {
@@ -265,7 +320,7 @@ export class PokerEngine {
       message = `${account.name} 让牌`;
     } else if (type === 'call') {
       const paid = this.commit(playerId, callAmount);
-      participant.lastAction = participant.allIn && paid < callAmount ? `全下 ${paid}` : `跟注 ${paid}`;
+      participant.lastAction = participant.allIn ? `全下跟注 ${paid}` : `跟注 ${paid}`;
       message = `${account.name} ${participant.lastAction}`;
     } else if (['bet', 'raise', 'allin'].includes(type)) {
       const maxRaiseTo = participant.bet + account.stack;
@@ -358,16 +413,23 @@ export class PokerEngine {
 
   buildSidePots() {
     const levels = [...new Set(this.hand.players.map((player) => player.totalBet).filter(Boolean))].sort((a, b) => a - b);
+    const pots = [];
     let previous = 0;
-    return levels.map((level) => {
+    let unassigned = 0;
+    levels.forEach((level) => {
       const contributors = this.hand.players.filter((player) => player.totalBet >= level);
       const amount = (level - previous) * contributors.length;
+      const eligible = contributors.filter((player) => !player.folded).map((player) => player.id);
       previous = level;
-      return {
-        amount,
-        eligible: contributors.filter((player) => !player.folded).map((player) => player.id),
-      };
-    }).filter((pot) => pot.amount > 0 && pot.eligible.length > 0);
+      if (eligible.length) {
+        pots.push({ amount: amount + unassigned, eligible });
+        unassigned = 0;
+      } else {
+        unassigned += amount;
+      }
+    });
+    if (unassigned && pots.length) pots[pots.length - 1].amount += unassigned;
+    return pots;
   }
 
   showdown() {
@@ -457,20 +519,7 @@ export class PokerEngine {
 
   updateConfig(patch) {
     if (this.isActivePhase()) throw new Error('牌局结束后才能修改设置');
-    const numeric = ['initialChips', 'smallBlind', 'bigBlind', 'loanAmount', 'actionSeconds', 'nextHandSeconds'];
-    numeric.forEach((key) => {
-      if (patch[key] !== undefined) {
-        const value = Math.floor(Number(patch[key]));
-        const limits = {
-          initialChips: [100, 1000000], smallBlind: [1, 10000], bigBlind: [2, 20000],
-          loanAmount: [100, 1000000], actionSeconds: [10, 120], nextHandSeconds: [5, 120],
-        }[key];
-        if (!Number.isFinite(value) || value < limits[0] || value > limits[1]) throw new Error(`${key} 设置无效`);
-        this.config[key] = value;
-      }
-    });
-    if (this.config.bigBlind < this.config.smallBlind * 2) throw new Error('大盲至少应是小盲的 2 倍');
-    if (patch.autoNext !== undefined) this.config.autoNext = Boolean(patch.autoNext);
+    this.config = validatedConfig(patch, this.config);
     this.log('房主更新了牌桌设置', 'host');
   }
 
@@ -563,8 +612,7 @@ export class PokerEngine {
   }
 
   restore(saved) {
-    if (!saved || saved.version !== 1 || !Array.isArray(saved.players)) return;
-    this.config = { ...DEFAULT_CONFIG, ...saved.config };
+    this.config = validatedSavedConfig(saved);
     this.players = saved.players;
     this.hand = saved.hand ?? emptyHand();
     this.deck = saved.deck ?? [];

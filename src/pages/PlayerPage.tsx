@@ -119,14 +119,15 @@ function ActionPanel({ state, busy, perform }: { state: GameState; busy: boolean
   if (!legal?.available) return null
   const act = (type: string, amount?: number) => perform('player:action', { type, amount })
   const preset = (ratio: number) => {
-    const target = (legal?.callAmount || 0) + Math.round(state.hand.pot * ratio)
-    setRaiseTo(Math.max(legal?.minRaiseTo || 0, Math.min(legal?.maxRaiseTo || 0, target)))
+    const participant = state.players.find((player) => player.id === state.hand.currentTurn)
+    const target = (participant?.hand?.bet || 0) + legal.callAmount + Math.round((state.hand.pot + legal.callAmount) * ratio)
+    setRaiseTo(Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, target)))
   }
   return (
     <div className="action-panel">
       {legal.canRaise && (
         <div className="raise-controls">
-          <div className="raise-heading"><span>加注到</span><input aria-label="加注到的金额" type="number" value={raiseTo} min={legal.minRaiseTo} max={legal.maxRaiseTo} onChange={(event) => setRaiseTo(Number(event.target.value))} /></div>
+          <div className="raise-heading"><span>加注到</span><input aria-label="加注到的金额" type="number" step={state.config.smallBlind} value={raiseTo} min={legal.minRaiseTo} max={legal.maxRaiseTo} onChange={(event) => setRaiseTo(Number(event.target.value))} /></div>
           <input className="raise-slider" aria-label="调整加注金额" type="range" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={state.config.smallBlind} value={raiseTo} onChange={(event) => setRaiseTo(Number(event.target.value))} />
           <div className="raise-presets"><button onClick={() => setRaiseTo(legal.minRaiseTo)}>最小</button><button onClick={() => preset(0.5)}>1/2 池</button><button onClick={() => preset(0.75)}>3/4 池</button><button onClick={() => preset(1)}>满池</button></div>
         </div>
@@ -134,7 +135,7 @@ function ActionPanel({ state, busy, perform }: { state: GameState; busy: boolean
       <div className="action-buttons">
         <button className="fold-button" disabled={busy} onClick={() => act('fold')}>弃牌</button>
         <button className="call-button" disabled={busy} onClick={() => act(legal.callAmount ? 'call' : 'check')}>{legal.callAmount ? `跟注 ${formatChips(legal.callAmount)}` : '让牌'}</button>
-        {legal.canRaise && <button className="raise-button" disabled={busy || raiseTo < legal.minRaiseTo || raiseTo > legal.maxRaiseTo} onClick={() => act(state.hand.currentBet ? 'raise' : 'bet', raiseTo)}>{state.hand.currentBet ? '加注' : '下注'} {formatChips(raiseTo)}</button>}
+        {legal.canRaise && <button className="raise-button" disabled={busy || !Number.isSafeInteger(raiseTo) || raiseTo < legal.minRaiseTo || raiseTo > legal.maxRaiseTo} onClick={() => act(state.hand.currentBet ? 'raise' : 'bet', raiseTo)}>{state.hand.currentBet ? '加注' : '下注'} {formatChips(raiseTo)}</button>}
         <button className="allin-button" disabled={busy} onClick={() => act('allin')}>全下</button>
       </div>
     </div>
@@ -143,7 +144,7 @@ function ActionPanel({ state, busy, perform }: { state: GameState; busy: boolean
 
 export default function PlayerPage() {
   const poker = usePoker('player')
-  const { state, session, connected, error, notice, busy, perform } = poker
+  const { state, session, connected, error, notice, busy, perform, serverOffset } = poker
   const [bankOpen, setBankOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [now, setNow] = useState(0)
@@ -158,7 +159,7 @@ export default function PlayerPage() {
 
   const currentPlayer = state.players.find((player) => player.id === state.hand.currentTurn)
   const myTurn = state.hand.currentTurn === self.id
-  const clockNow = now || state.serverTime
+  const clockNow = now ? now + serverOffset : state.serverTime
   const turnSeconds = state.turnDeadline ? Math.max(0, Math.ceil((state.turnDeadline - clockNow) / 1000)) : 0
   const nextSeconds = state.hand.nextHandAt ? Math.max(0, Math.ceil((state.hand.nextHandAt - clockNow) / 1000)) : 0
   const winner = state.hand.winners.find((item) => item.id === self.id)

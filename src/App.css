@@ -253,6 +253,7 @@
 .qr-frame { width: min(190px, 80%); margin: 0 auto; padding: 8px; border-radius: 10px; background: var(--p-paper); }
 .qr-frame img { display: block; width: 100%; height: auto; }
 .network-panel > p { margin: 10px 0; color: var(--text-muted); font-size: 10px; }
+.network-panel > p.copy-error { color: oklch(0.82 0.12 35); }
 .copy-address { width: 100%; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px solid oklch(0.45 0.035 166); border-radius: 7px; background: var(--surface); color: var(--p-gold-300); font-size: 11px; }
 .copy-address span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .network-loading { padding: 30px 0; color: var(--text-muted); font-size: 12px; }

@@ -148,6 +148,10 @@ function schedule() {
 }
 
 function afterMutation() {
+  if (hostReveal && !game.isActivePhase()) {
+    hostReveal = false;
+    game.log('本手结束，监管看牌已自动关闭', 'host');
+  }
   persist();
   schedule();
   broadcast();
@@ -228,16 +232,15 @@ io.on('connection', (socket) => {
 
   socket.on('host:stop', (callback) => {
     if (!socket.data.host) return callback?.({ ok: false, error: '需要主机权限' });
-    handler(socket, callback, () => {
-      if (game.isActivePhase()) hostReveal = false;
-      game.stop();
-    });
+    handler(socket, callback, () => { game.stop(); });
   });
 
   socket.on('host:reveal', (payload = {}, callback) => {
     if (!socket.data.host) return callback?.({ ok: false, error: '需要主机权限' });
     handler(socket, callback, () => {
-      hostReveal = Boolean(payload.reveal);
+      const reveal = payload.reveal === true;
+      if (reveal && !game.isActivePhase()) throw new Error('只能在进行中的手牌开启监管看牌');
+      hostReveal = reveal;
       game.log(hostReveal ? '房主开启了监管看牌' : '房主关闭了监管看牌', 'host');
     });
   });
@@ -248,9 +251,20 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
-    if (!socket.data.playerId) return;
-    game.setConnected(socket.data.playerId, false);
-    afterMutation();
+    let changed = false;
+    if (socket.data.playerId) {
+      game.setConnected(socket.data.playerId, false);
+      changed = true;
+    }
+    if (socket.data.host) {
+      const anotherHost = [...io.sockets.sockets.values()].some((item) => item.id !== socket.id && item.data.host);
+      if (!anotherHost && hostReveal) {
+        hostReveal = false;
+        game.log('最后一位主机已断开，监管看牌已自动关闭', 'host');
+        changed = true;
+      }
+    }
+    if (changed) afterMutation();
   });
 });
 

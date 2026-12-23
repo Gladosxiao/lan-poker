@@ -9,6 +9,9 @@
     "dev": "node server/index.js",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "npm run test:engine && npm run test:server",
+    "test:engine": "node --test tests/engine.test.mjs",
+    "test:server": "node --test tests/server.test.mjs",
     "preview": "vite preview",
     "start": "node server/index.js"
   },

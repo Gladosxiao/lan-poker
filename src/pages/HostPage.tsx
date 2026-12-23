@@ -4,6 +4,7 @@ import { usePoker } from '../hooks/usePoker'
 import type { GameState } from '../types/poker'
 import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
+import { copyText } from '../lib/clipboard'
 import { Modal } from '../components/Modal'
 
 function HostBrand() {
@@ -33,12 +34,19 @@ function HostLogin({ poker }: { poker: ReturnType<typeof usePoker> }) {
 function NetworkPanel({ compact = false }: { compact?: boolean }) {
   const [network, setNetwork] = useState<{ joinUrl: string; qrCode: string; urls: string[] } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState(false)
   useEffect(() => { fetch('/api/network').then((response) => response.json()).then(setNetwork).catch(() => setNetwork(null)) }, [])
   const copy = async () => {
     if (!network) return
-    await navigator.clipboard.writeText(network.joinUrl)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1800)
+    try {
+      const success = await copyText(network.joinUrl)
+      if (!success) throw new Error('copy failed')
+      setCopied(true)
+      setCopyError(false)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setCopyError(true)
+    }
   }
   return (
     <aside className={`network-panel ${compact ? 'compact' : ''}`}>
@@ -47,6 +55,7 @@ function NetworkPanel({ compact = false }: { compact?: boolean }) {
         <div className="qr-frame"><img src={network.qrCode} alt="手机加入牌桌二维码" /></div>
         <p>手机与笔记本连接同一 Wi-Fi</p>
         <button className="copy-address" onClick={copy}><span>{network.joinUrl}</span>{copied ? <Check size={16} /> : <Copy size={16} />}</button>
+        {copyError && <p className="copy-error" role="alert">自动复制失败，请长按或选中地址复制。</p>}
         <a className="projector-link" href="/projector" target="_blank" rel="noreferrer"><MonitorUp size={15} />打开投影仪全场总览<ChevronRight size={14} /></a>
       </> : <div className="network-loading">正在获取局域网地址…</div>}
     </aside>
