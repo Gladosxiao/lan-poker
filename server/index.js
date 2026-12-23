@@ -10,7 +10,7 @@ import QRCode from 'qrcode';
 import { PokerEngine } from './engine.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dataDir = path.join(root, 'data');
+const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(root, 'data');
 const stateFile = path.join(dataDir, 'game-state.json');
 const hostFile = path.join(dataDir, 'host.json');
 const port = Number(process.env.PORT || 3000);
@@ -97,11 +97,14 @@ let turnTimer = null;
 let nextTimer = null;
 let turnVersion = 0;
 let turnDeadline = null;
+let hostReveal = false;
 
 function publicSnapshot(socket) {
-  const snapshot = game.snapshot(socket.data.playerId ?? null);
+  const revealAll = Boolean(socket.data.host && hostReveal);
+  const snapshot = game.snapshot(socket.data.playerId ?? null, revealAll);
   snapshot.turnDeadline = turnDeadline;
   snapshot.hostAuthenticated = Boolean(socket.data.host);
+  snapshot.hostReveal = revealAll;
   return snapshot;
 }
 
@@ -164,6 +167,10 @@ io.on('connection', (socket) => {
   socket.data.playerId = null;
   socket.data.host = false;
 
+  socket.on('display:join', () => {
+    socket.emit('game:state', publicSnapshot(socket));
+  });
+
   socket.on('player:login', (payload = {}, callback) => {
     handler(socket, callback, () => {
       let player = payload.token ? game.playerByToken(String(payload.token)) : null;
@@ -221,7 +228,18 @@ io.on('connection', (socket) => {
 
   socket.on('host:stop', (callback) => {
     if (!socket.data.host) return callback?.({ ok: false, error: '需要主机权限' });
-    handler(socket, callback, () => { game.stop(); });
+    handler(socket, callback, () => {
+      if (game.isActivePhase()) hostReveal = false;
+      game.stop();
+    });
+  });
+
+  socket.on('host:reveal', (payload = {}, callback) => {
+    if (!socket.data.host) return callback?.({ ok: false, error: '需要主机权限' });
+    handler(socket, callback, () => {
+      hostReveal = Boolean(payload.reveal);
+      game.log(hostReveal ? '房主开启了监管看牌' : '房主关闭了监管看牌', 'host');
+    });
   });
 
   socket.on('host:config', (payload = {}, callback) => {

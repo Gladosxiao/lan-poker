@@ -475,10 +475,19 @@ export class PokerEngine {
   }
 
   stop() {
-    if (this.isActivePhase()) throw new Error('本手牌结束后才能暂停');
+    if (this.isActivePhase()) {
+      this.hand.players.forEach((participant) => {
+        const account = this.player(participant.id);
+        if (account) account.stack += participant.totalBet;
+      });
+      this.log(`房主终止第 ${this.hand.number} 手牌，已退回全部下注`, 'host');
+      this.hand = { ...emptyHand(), number: this.handNumber, message: '牌局已由房主关闭' };
+      this.deck = [];
+    } else {
+      this.hand.nextHandAt = null;
+      this.log('房主暂停了自动开局', 'host');
+    }
     this.running = false;
-    this.hand.nextHandAt = null;
-    this.log('房主暂停了自动开局', 'host');
   }
 
   log(text, type = 'info', playerId = null) {
@@ -486,9 +495,9 @@ export class PokerEngine {
     this.events = this.events.slice(0, 100);
   }
 
-  publicPlayer(player, viewerId) {
+  publicPlayer(player, viewerId, revealAll = false) {
     const participant = this.handPlayer(player.id);
-    const reveal = this.hand.phase === 'settled' && participant && !participant.folded;
+    const reveal = revealAll || (this.hand.phase === 'settled' && participant && !participant.folded);
     return {
       id: player.id,
       name: player.name,
@@ -510,13 +519,13 @@ export class PokerEngine {
     };
   }
 
-  snapshot(viewerId = null) {
+  snapshot(viewerId = null, revealAll = false) {
     return {
       phase: this.hand.phase,
       running: this.running,
       config: { ...this.config },
       stats: { ...this.stats, playerCount: this.players.length, onlineCount: this.players.filter((player) => player.connected).length },
-      players: this.players.map((player) => this.publicPlayer(player, viewerId)),
+      players: this.players.map((player) => this.publicPlayer(player, viewerId, revealAll)),
       hand: {
         number: this.hand.number,
         phase: this.hand.phase,

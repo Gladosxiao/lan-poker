@@ -82,6 +82,7 @@ export interface GameState {
   serverTime: number
   turnDeadline: number | null
   hostAuthenticated: boolean
+  hostReveal: boolean
 }
 
 export interface Session {

@@ -6,6 +6,7 @@ import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
 import { Modal } from '../components/Modal'
 import { PokerTable } from '../components/PokerTable'
+import { WinCelebration } from '../components/WinCelebration'
 
 function Brand() {
   return <div className="brand"><span className="brand-mark"><Spade size={19} fill="currentColor" /></span><span>LAN <b>POKER</b></span></div>
@@ -84,6 +85,18 @@ function BankModal({ state, selfId, close, perform }: { state: GameState; selfId
   )
 }
 
+const handRankings = [
+  ['同花顺', '10♠ J♠ Q♠ K♠ A♠', '同一花色的连续五张'],
+  ['四条', '9♠ 9♥ 9♦ 9♣ A♠', '四张同点数'],
+  ['葫芦', 'K♠ K♥ K♦ 4♣ 4♠', '三条加一对'],
+  ['同花', 'A♥ J♥ 8♥ 5♥ 2♥', '五张同一花色'],
+  ['顺子', '10♠ 9♥ 8♦ 7♣ 6♠', '五张连续点数'],
+  ['三条', 'Q♠ Q♥ Q♦ 9♣ 4♠', '三张同点数'],
+  ['两对', 'J♠ J♥ 8♦ 8♣ A♠', '两个不同对子'],
+  ['一对', 'A♠ A♥ K♦ 8♣ 4♠', '两张同点数'],
+  ['高牌', 'A♠ Q♥ 9♦ 6♣ 3♠', '以上牌型都没有'],
+]
+
 function RulesModal({ close, bigBlind }: { close: () => void; bigBlind: number }) {
   return (
     <Modal title="玩法速览" onClose={close}>
@@ -91,6 +104,9 @@ function RulesModal({ close, bigBlind }: { close: () => void; bigBlind: number }
         <section><b>01</b><div><h3>两张底牌，五张公共牌</h3><p>用任意五张组成最佳牌型。经过翻牌前、翻牌、转牌、河牌四轮下注，最后比牌。</p></div></section>
         <section><b>02</b><div><h3>轮到你时行动</h3><p>可让牌、跟注、加注或全下；有下注时也可弃牌。倒计时结束会自动让牌或弃牌。</p></div></section>
         <section><b>03</b><div><h3>筹码归零可贷款</h3><p>局间向银行借款继续游戏，头像会显示“贷”。赢牌后可在银行面板归还，负债会保留。</p></div></section>
+        <div className="tutorial-heading"><span>牌型教程</span><h3>从强到弱，取最佳五张</h3></div>
+        <div className="tutorial-hands">{handRankings.map(([name, example, description], index) => <div className="tutorial-hand" key={name}><b>{String(index + 1).padStart(2, '0')}</b><div><strong>{name}</strong><span>{description}</span></div><code>{example}</code></div>)}</div>
+        <div className="tie-rules"><h3>同牌型怎么分胜负？</h3><p>先比较牌型的关键点数，再依次比较踢脚。例如一对先比对子点数，再比剩下的三张单牌。</p><p>花色影响能否组成同花或同花顺，但<strong>花色之间不分大小</strong>。如果两人的最佳五张牌点数完全相同，即使花色不同也平分底池。</p></div>
         <p className="rules-note">当前大盲 {formatChips(bigBlind)} · 仅作朋友间娱乐，不涉及真实货币。</p>
       </div>
     </Modal>
@@ -183,6 +199,7 @@ export default function PlayerPage() {
       </section>
 
       <ActionPanel key={`${state.hand.currentTurn}-${state.hand.phase}`} state={state} busy={busy} perform={perform} />
+      {winner && <WinCelebration key={`${state.hand.number}-${winner.id}`} handKey={state.hand.number} name="你" handName={winner.handName} amount={winner.amount} />}
       {error && <div className="toast error-toast" role="alert">{error}</div>}
       {notice && <div className="toast" role="status">{notice}</div>}
       {bankOpen && <BankModal state={state} selfId={self.id} close={() => setBankOpen(false)} perform={perform} />}

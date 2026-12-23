@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Activity, BarChart3, Check, ChevronRight, Copy, Coins, History, Landmark, LayoutDashboard, Pause, Play, Settings, Spade, Users, Wifi, WifiOff } from 'lucide-react'
+import { Activity, BarChart3, Check, ChevronRight, Copy, Coins, Eye, EyeOff, History, Landmark, LayoutDashboard, MonitorUp, Octagon, Pause, Play, Settings, Spade, Users, Wifi, WifiOff } from 'lucide-react'
 import { usePoker } from '../hooks/usePoker'
 import type { GameState } from '../types/poker'
 import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
+import { Modal } from '../components/Modal'
 
 function HostBrand() {
   return <div className="host-brand"><span><Spade size={20} fill="currentColor" /></span><div>LAN POKER<small>主机控制台</small></div></div>
@@ -46,6 +47,7 @@ function NetworkPanel({ compact = false }: { compact?: boolean }) {
         <div className="qr-frame"><img src={network.qrCode} alt="手机加入牌桌二维码" /></div>
         <p>手机与笔记本连接同一 Wi-Fi</p>
         <button className="copy-address" onClick={copy}><span>{network.joinUrl}</span>{copied ? <Check size={16} /> : <Copy size={16} />}</button>
+        <a className="projector-link" href="/projector" target="_blank" rel="noreferrer"><MonitorUp size={15} />打开投影仪全场总览<ChevronRight size={14} /></a>
       </> : <div className="network-loading">正在获取局域网地址…</div>}
     </aside>
   )
@@ -65,15 +67,27 @@ function StatCards({ state }: { state: GameState }) {
 function LiveHand({ state, perform }: { state: GameState; perform: ReturnType<typeof usePoker>['perform'] }) {
   const current = state.players.find((player) => player.id === state.hand.currentTurn)
   const active = ['preflop', 'flop', 'turn', 'river'].includes(state.phase)
+  const [confirmStop, setConfirmStop] = useState(false)
+  const revealedPlayers = state.players.filter((player) => player.hand && player.holeCards.length === 2)
   return (
     <section className="host-panel live-hand-panel">
       <div className="panel-heading"><div><span>实时牌局</span><h3>第 {state.hand.number} 手 · {state.hand.message}</h3></div><i className={`live-dot ${active ? 'active' : ''}`} /></div>
       <div className="host-board">{[0, 1, 2, 3, 4].map((index) => <PlayingCard key={index} card={state.hand.board[index]} small />)}</div>
       <div className="host-hand-meta"><span>底池 <strong>{formatChips(state.hand.pot)}</strong></span><span>{current ? `等待 ${current.name} 行动` : state.phase === 'idle' ? '尚未开局' : '等待下一手'}</span></div>
+      {state.hostReveal && active && <div className="host-reveal-area">
+        <div className="reveal-warning"><Eye size={14} />监管看牌已开启，本次操作已写入日志</div>
+        <div className="host-hole-grid">{revealedPlayers.map((player) => <div className={`host-hole-player ${player.hand?.folded ? 'folded' : ''}`} key={player.id}><span>{player.name}{player.hand?.folded ? '（已弃牌）' : ''}</span><div>{player.holeCards.map((card) => <PlayingCard key={card} card={card} small />)}</div></div>)}</div>
+      </div>}
       <div className="host-game-actions">
         {!active && <button className="primary-button" onClick={() => perform('host:start', undefined, '牌局已开始')}><Play size={17} />{state.phase === 'settled' ? '立即开始下一手' : '开始牌局'}</button>}
+        {active && <button className="secondary-button" onClick={() => perform('host:reveal', { reveal: !state.hostReveal }, state.hostReveal ? '已关闭监管看牌' : '监管看牌已开启并记录日志')}>{state.hostReveal ? <EyeOff size={17} /> : <Eye size={17} />}{state.hostReveal ? '关闭看牌' : '监管看牌'}</button>}
+        {active && <button className="secondary-button danger-control" onClick={() => setConfirmStop(true)}><Octagon size={17} />结束本手</button>}
         {state.phase === 'settled' && state.running && <button className="secondary-button" onClick={() => perform('host:stop', undefined, '已暂停自动开局')}><Pause size={17} />暂停自动开局</button>}
       </div>
+      {confirmStop && <Modal title="结束当前手牌" onClose={() => setConfirmStop(false)}>
+        <p className="confirm-copy">将结束第 {state.hand.number} 手牌，并退回所有玩家在本手中的全部下注。此手不会计入已完成手牌数。</p>
+        <div className="confirm-actions"><button className="secondary-button" onClick={() => setConfirmStop(false)}>取消</button><button className="primary-button danger-solid" onClick={async () => { if (await perform('host:stop', undefined, '本手已关闭，全部下注已退回')) setConfirmStop(false) }}><Octagon size={16} />确认结束并退款</button></div>
+      </Modal>}
     </section>
   )
 }

@@ -1,7 +1,10 @@
 import PlayerPage from './pages/PlayerPage'
 import HostPage from './pages/HostPage'
+import ProjectorPage from './pages/ProjectorPage'
 import './App.css'
 
 export default function App() {
-  return window.location.pathname.startsWith('/host') ? <HostPage /> : <PlayerPage />
+  if (window.location.pathname.startsWith('/host')) return <HostPage />
+  if (window.location.pathname.startsWith('/projector')) return <ProjectorPage />
+  return <PlayerPage />
 }

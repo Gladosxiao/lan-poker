@@ -5,7 +5,7 @@ import type { Ack, GameState, Session } from '../types/poker'
 const SESSION_KEY = 'lan-poker-session'
 const HOST_KEY = 'lan-poker-host-code'
 
-export function usePoker(mode: 'player' | 'host') {
+export function usePoker(mode: 'player' | 'host' | 'projector') {
   const socketRef = useRef<Socket | null>(null)
   const [state, setState] = useState<GameState | null>(null)
   const [connected, setConnected] = useState(false)
@@ -40,7 +40,7 @@ export function usePoker(mode: 'player' | 'host') {
             setError('原座位会话已失效，请用昵称重新加入')
           })
         }
-      } else {
+      } else if (mode === 'host') {
         const code = sessionStorage.getItem(HOST_KEY)
         if (code) {
           socket.emit('host:login', { code }, (response: Ack) => {
@@ -48,6 +48,8 @@ export function usePoker(mode: 'player' | 'host') {
             else sessionStorage.removeItem(HOST_KEY)
           })
         }
+      } else {
+        socket.emit('display:join')
       }
     })
     socket.on('disconnect', () => setConnected(false))

@@ -7,7 +7,8 @@
 - 单笔记本、单牌桌、单 Node.js 进程，最多 15 个昵称座位。
 - 手机与笔记本处于受控家庭局域网，浏览器直接访问 Node.js；没有公网后端、第三方账号或真实货币。
 - 服务器是规则与账目的唯一权威。客户端只提交意图，不发牌、不计算胜负、不决定筹码。
-- 玩家通过昵称和本地重连令牌入座；主机通过独立 6 位管理码执行特权操作。
+- 玩家通过昵称和本地重连令牌入座；笔记本端 `/host` 是纯控制台，不占座位、不收底牌、不下注。
+- 主机通过独立 6 位管理码执行特权操作，可强制结束当前手牌并退回全部下注；监管看牌默认关闭，开启会写审计日志。
 - 默认无限注德州扑克，支持翻牌前、翻牌、转牌、河牌、全下、边池和平分底池。
 
 ## 2. 技术分层
@@ -30,10 +31,12 @@ data/game-state.json     data/host.json
 - `server/index.js` 只负责传输、权限、定时和持久化，不应复制牌局规则。
 - `src/hooks/usePoker.ts` 管理连接、会话与请求确认。
 - `src/pages/PlayerPage.tsx` 是手机优先的玩家界面。
-- `src/pages/HostPage.tsx` 是桌面优先的主机界面。
+- `src/pages/HostPage.tsx` 是笔记本内置屏的纯管理控制台。
+- `src/pages/ProjectorPage.tsx` 是拖到笔记本扩展投影屏的只读全场总览。
+- `src/components/WinCelebration.tsx` 是按牌力分级的手机与投影赢家特效。
 - `src/components/PokerTable.tsx` 只渲染公开状态与当前查看者可见的底牌。
 
-牌型比较复用 `poker-evaluator` 的 Two Plus Two 算法。整体通信结构参考了 `ptwu/distributed-texasholdem` 和 `hrashid13/texas-holdem`，没有复制其业务代码。
+牌型比较复用 `poker-evaluator` 的 Two Plus Two 算法。花色影响能否构成同花或同花顺，但花色之间没有大小等级。同牌型先比较关键点数和踢脚，最佳五张点数完全相同则平分底池，即使花色不同也一样。整体通信结构参考了 `ptwu/distributed-texasholdem` 和 `hrashid13/texas-holdem`，没有复制其业务代码。
 
 ## 3. 核心状态
 
@@ -67,6 +70,7 @@ data/game-state.json     data/host.json
 idle ── host:start ──> preflop ──> flop ──> turn ──> river ──> settled
   ▲                      │           │        │        │          │
   │                      └──── 仅剩一位未弃牌玩家，立即结算 ────────┘
+  │  主机可在任意活动阶段强制关闭：退回本手全部下注、不计入完成手牌数。
   │                                                                      │
   └──────────── 主机暂停 / 人数不足；否则倒计时后自动下一手 ◄─────────────┘
 ```
@@ -128,11 +132,13 @@ idle ── host:start ──> preflop ──> flop ──> turn ──> river �
 | `bank:repay` | 本人 | `{ amount }` | 局间还贷 |
 | `host:login` | 访客 | `{ code }` | 验证当前连接的主机权限 |
 | `host:start` | 主机 | 无 | 开始当前/下一手牌 |
-| `host:stop` | 主机 | 无 | 局间暂停自动开局 |
+| `host:stop` | 主机 | 无 | 局间暂停；活动中则强制关局并退回本手下注 |
+| `host:reveal` | 主机 | `{ reveal }` | 开关监管看牌并记录审计日志 |
 | `host:config` | 主机 | 配置子集 | 局间更新规则 |
+| `display:join` | 访客 | 无 | 投影仪订阅只读公共快照 |
 | `game:state` | 服务器推送 | 个性化快照 | 实时界面状态 |
 
-每次广播逐连接生成快照：本人可见自己的底牌，其他连接只能看到暗牌；结算时未弃牌玩家的底牌才公开。主机连接同样不获得进行中的私有底牌。
+每次广播逐连接生成快照：本人可见自己的底牌，其他连接只能看到暗牌；结算时未弃牌玩家的底牌才公开。`/projector` 通过 `display:join` 订阅，始终使用无玩家身份且不允许监管看牌的公共快照。主机默认同样看不到进行中的私有底牌；只有已认证主机主动发送 `host:reveal` 后，服务器才在该主机连接的快照中下发全部底牌。开启和关闭均写日志，强制关局会自动关闭监管看牌。
 
 ## 8. 持久化与安全边界
 
@@ -150,7 +156,7 @@ idle ── host:start ──> preflop ──> flop ──> turn ──> river �
 - 单进程、单房间，15 座位；每次状态变更最多向每个在线连接发送一份快照。
 - 无数据库、无外部 API、无运行时字体或图片请求。
 - 公共快照最多 30 条日志，存档保留 100 条，避免无限增长。
-- 前端生产 JS 约 277 KB，gzip 约 86 KB；CSS gzip 约 9 KB。
+- 前端生产 JS 约 289 KB，gzip 约 89 KB；CSS gzip 约 11 KB。
 - 客户端倒计时按 1 秒刷新，不运行持续动画循环。
 
 ## 10. 审查与扩展清单
