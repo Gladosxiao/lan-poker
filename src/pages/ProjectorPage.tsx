@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Activity, Coins, Crown, Landmark, QrCode, Spade, Users, Wifi, WifiOff } from 'lucide-react'
 import { usePoker } from '../hooks/usePoker'
+import { useGameAudio } from '../hooks/useGameAudio'
 import { PokerTable } from '../components/PokerTable'
 import { PlayerAvatar } from '../components/Cards'
 import { WinCelebration } from '../components/WinCelebration'
+import { AudioControls } from '../components/AudioControls'
 import { formatChips } from '../lib/format'
 
 const phaseNames = { idle: '等待开局', preflop: '翻牌前', flop: '翻牌圈', turn: '转牌圈', river: '河牌圈', settled: '本手结算' }
 
 export default function ProjectorPage() {
   const { state, connected } = usePoker('projector')
+  const audio = useGameAudio(state)
   const [network, setNetwork] = useState<{ joinUrl: string; qrCode: string } | null>(null)
   useEffect(() => { fetch('/api/network').then((response) => response.json()).then(setNetwork).catch(() => setNetwork(null)) }, [])
   if (!state) return <main className="projector-loading"><Spade size={34} /><div className="loader" /><p>正在连接全场牌局…</p></main>
@@ -30,7 +33,7 @@ export default function ProjectorPage() {
 
       <div className="projector-layout">
         <section className="projector-table-zone" aria-label="全场牌桌">
-          <div className="projector-table-meta"><span><Users size={15} />{state.stats.onlineCount} 位在线</span><strong><Coins size={17} />底池 {formatChips(state.hand.pot)}</strong><span>{current ? `${current.name} 行动中` : state.hand.message}</span></div>
+          <div className="projector-table-meta"><span><Users size={15} />{state.stats.onlineCount} 位在线</span><strong><Coins size={17} />底池 {formatChips(state.hand.pot)}</strong><span>{current ? `${current.name} 行动中` : state.hand.message}</span><AudioControls audio={audio} /></div>
           <PokerTable state={state} />
           <div className="projector-ticker"><Activity size={15} /><span>{state.events[0]?.text ?? '等待玩家扫码加入，房主即将开局'}</span></div>
           <div className="projector-rules" aria-label="牌型和平局规则">

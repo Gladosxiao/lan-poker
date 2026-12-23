@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { BookOpen, ChevronRight, Clock3, Coins, Landmark, ShieldCheck, Spade, Users, Wifi, WifiOff } from 'lucide-react'
 import { usePoker } from '../hooks/usePoker'
+import { useGameAudio } from '../hooks/useGameAudio'
 import type { GameState } from '../types/poker'
 import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
@@ -8,6 +9,7 @@ import { Modal } from '../components/Modal'
 import { PokerTable } from '../components/PokerTable'
 import { PokerChip } from '../components/PokerChip'
 import { WinCelebration } from '../components/WinCelebration'
+import { AudioControls } from '../components/AudioControls'
 
 function Brand() {
   return <div className="brand"><span className="brand-mark"><Spade size={19} fill="currentColor" /></span><span>LAN <b>POKER</b></span></div>
@@ -146,6 +148,7 @@ function ActionPanel({ state, busy, perform }: { state: GameState; busy: boolean
 export default function PlayerPage() {
   const poker = usePoker('player')
   const { state, session, connected, error, notice, busy, perform, serverOffset } = poker
+  const audio = useGameAudio(state, session?.playerId)
   const [bankOpen, setBankOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [now, setNow] = useState(0)
@@ -171,6 +174,7 @@ export default function PlayerPage() {
         <Brand />
         <div className="game-header-meta"><span className="hand-number">第 {state.hand.number} 手</span><Connection connected={connected} /></div>
         <nav aria-label="牌桌工具">
+          <AudioControls audio={audio} />
           <button className="header-button" onClick={() => setRulesOpen(true)}><BookOpen size={18} /><span>玩法</span></button>
           <button className={`header-button bank-button ${self.debt ? 'has-debt' : ''}`} onClick={() => setBankOpen(true)}><Landmark size={18} /><span>银行</span>{self.debt > 0 && <i />}</button>
         </nav>

@@ -1,0 +1,36 @@
+.audio-controls { display: flex; align-items: center; gap: 2px; }
+.audio-toggle.is-muted { color: var(--text-muted); }
+.audio-settings { position: relative; }
+.audio-settings summary { width: 34px; height: 44px; display: grid; place-items: center; border-radius: 8px; color: var(--text-muted); cursor: pointer; list-style: none; }
+.audio-settings summary::-webkit-details-marker { display: none; }
+.audio-settings summary:hover, .audio-settings[open] summary { background: oklch(0.35 0.03 166 / .5); color: var(--p-gold-300); }
+.audio-popover { position: absolute; z-index: 70; right: 0; top: calc(100% + 8px); width: 214px; padding: 14px; border: 1px solid oklch(0.5 0.04 166 / .7); border-radius: 12px; background: oklch(0.21 0.025 166 / .98); box-shadow: 0 16px 45px oklch(0.1 0.02 166 / .55); }
+.audio-popover > strong { display: block; margin-bottom: 12px; color: var(--p-paper); font-size: 13px; }
+.audio-popover > label:not(.music-toggle) { display: flex; justify-content: space-between; color: var(--text-muted); font-size: 11px; }
+.audio-popover > label span { color: var(--p-gold-300); font-variant-numeric: tabular-nums; }
+.audio-popover > input[type="range"] { width: 100%; height: 26px; accent-color: var(--accent); }
+.music-toggle { min-height: 34px; display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 12px; }
+.music-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
+.audio-popover small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+.host-topbar-actions { display: flex; align-items: center; gap: 8px; }
+.host-topbar .audio-controls { margin-left: 4px; }
+.host-topbar .audio-toggle { min-width: 44px; }
+.projector-table-meta { flex-wrap: wrap; }
+.projector-table-meta .audio-controls { flex: 0 0 auto; margin-left: 4px; }
+.projector-table-meta .audio-toggle { min-width: 38px; min-height: 36px; }
+.projector-table-meta .audio-toggle span { display: none; }
+.projector-table-meta .audio-settings summary { width: 32px; height: 36px; }
+
+@media (max-width: 560px) {
+  .game-header .audio-toggle { min-width: 42px; }
+  .host-topbar { flex-wrap: wrap; }
+  .host-topbar-actions { gap: 2px; margin-left: auto; }
+  .host-mobile-nav button { width: 36px; }
+  .host-topbar .audio-toggle span { display: none; }
+  .audio-popover { position: fixed; top: 64px; right: 10px; width: min(220px, calc(100vw - 20px)); }
+}
+
+@media (max-width: 360px) {
+  .game-header .brand > span:last-child, .game-header .audio-toggle span { display: none; }
+  .game-header .audio-toggle { min-width: 36px; }
+}

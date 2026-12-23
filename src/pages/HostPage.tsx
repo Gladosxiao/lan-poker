@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Activity, BarChart3, Check, ChevronRight, Copy, Coins, Eye, EyeOff, History, Landmark, LayoutDashboard, MonitorUp, Octagon, Pause, Play, Settings, Spade, Users, Wifi, WifiOff } from 'lucide-react'
 import { usePoker } from '../hooks/usePoker'
+import { useGameAudio } from '../hooks/useGameAudio'
 import type { GameState } from '../types/poker'
 import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 import { Modal } from '../components/Modal'
+import { AudioControls } from '../components/AudioControls'
 
 function HostBrand() {
   return <div className="host-brand"><span><Spade size={20} fill="currentColor" /></span><div>LAN POKER<small>主机控制台</small></div></div>
@@ -154,6 +156,7 @@ function SettingsPanel({ state, perform }: { state: GameState; perform: ReturnTy
 export default function HostPage() {
   const poker = usePoker('host')
   const { state, hostAuthenticated, connected, error, notice, perform } = poker
+  const audio = useGameAudio(state)
   const [tab, setTab] = useState<'overview' | 'players' | 'history' | 'settings'>('overview')
   if (!hostAuthenticated) return <HostLogin poker={poker} />
   if (!state) return <main className="loading-screen"><HostBrand /><div className="loader" /><p>正在读取牌桌数据…</p></main>
@@ -167,7 +170,14 @@ export default function HostPage() {
     <main className="host-page">
       <aside className="host-sidebar"><HostBrand /><nav aria-label="主机功能">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><Icon size={18} />{label}</button>)}</nav><div className="sidebar-bottom"><span className={`connection ${connected ? 'online' : ''}`}>{connected ? <Wifi size={14} /> : <WifiOff size={14} />}{connected ? '服务器正常' : '连接中断'}</span><a href="/">打开玩家牌桌<ChevronRight size={14} /></a></div></aside>
       <div className="host-content">
-        <header className="host-topbar"><div><span>私人德州扑克</span><h1>{tabs.find((item) => item.id === tab)?.label}</h1></div><div className="host-mobile-nav">{tabs.map(({ id, label, icon: Icon }) => <button key={id} aria-label={label} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><Icon size={19} /></button>)}</div><span className="host-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span></header>
+        <header className="host-topbar">
+          <div><span>私人德州扑克</span><h1>{tabs.find((item) => item.id === tab)?.label}</h1></div>
+          <div className="host-topbar-actions">
+            <div className="host-mobile-nav">{tabs.map(({ id, label, icon: Icon }) => <button key={id} aria-label={label} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><Icon size={19} /></button>)}</div>
+            <AudioControls audio={audio} />
+            <span className="host-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
+          </div>
+        </header>
         <StatCards state={state} />
         {tab === 'overview' && <div className="dashboard-grid"><div className="dashboard-main"><LiveHand state={state} perform={perform} /><section className="host-panel leaderboard-panel"><div className="panel-heading"><div><span>实时排行</span><h3>玩家资产与战绩</h3></div><button className="text-button" onClick={() => setTab('players')}>查看全部<ChevronRight size={14} /></button></div><Leaderboard state={state} /></section></div><div className="dashboard-side"><NetworkPanel /><section className="host-panel activity-panel"><div className="panel-heading"><div><span>实时动态</span><h3>牌桌日志</h3></div><Activity size={18} /></div><EventFeed state={state} /></section></div></div>}
         {tab === 'players' && <section className="host-panel tab-panel"><div className="panel-heading"><div><span>所有座位</span><h3>筹码、负债与胜率</h3></div><Users size={20} /></div><Leaderboard state={state} full /></section>}

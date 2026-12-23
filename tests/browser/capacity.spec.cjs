@@ -32,7 +32,7 @@ function collectErrors(page, errors) {
   page.on('response', (response) => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`) })
 }
 
-test('15-seat table, mobile controls, QR disclosure and winner choreography', async ({ browser }) => {
+test('15-seat table, mobile controls, saved audio and winner choreography', async ({ browser }) => {
   test.setTimeout(90000)
   const bots = []
   const errors = []
@@ -40,6 +40,21 @@ test('15-seat table, mobile controls, QR disclosure and winner choreography', as
   const player = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
   const projector = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   ;[host, player, projector].forEach((page) => collectErrors(page, errors))
+  await player.addInitScript(() => {
+    const probe = window.__audioProbe = { contexts: [], oscillators: 0 }
+    const OriginalAudioContext = window.AudioContext
+    if (!OriginalAudioContext) return
+    window.AudioContext = class extends OriginalAudioContext {
+      constructor(...args) {
+        super(...args)
+        probe.contexts.push(this)
+      }
+      createOscillator() {
+        probe.oscillators += 1
+        return super.createOscillator()
+      }
+    }
+  })
   try {
     for (let index = 0; index < 14; index += 1) bots.push(await createBot(index))
 
@@ -140,6 +155,41 @@ test('15-seat table, mobile controls, QR disclosure and winner choreography', as
     await expect(player.locator('.win-celebration .poker-chip').first()).toHaveCSS('background-image', /conic-gradient/)
     await player.screenshot({ path: `${outputDir}/player-winner.png`, fullPage: true })
     await projector.screenshot({ path: `${outputDir}/projector-winner.png`, fullPage: true })
+
+    const audioState = await player.evaluate(() => ({
+      state: window.__audioProbe.contexts[0]?.state,
+      oscillators: window.__audioProbe.oscillators,
+    }))
+    expect(audioState.state).toBe('running')
+    expect(audioState.oscillators).toBeGreaterThan(0)
+    await player.getByRole('button', { name: '静音', exact: true }).click()
+    await player.locator('.audio-settings summary').click()
+    const volume = player.getByRole('slider', { name: '音量', exact: true })
+    await volume.focus()
+    await volume.press('Home')
+    for (let index = 0; index < 7; index += 1) await volume.press('ArrowRight')
+    await expect(volume).toHaveValue('0.35')
+    await player.getByLabel('背景氛围').uncheck()
+    const savedAudio = await player.evaluate(() => JSON.parse(localStorage.getItem('lan-poker-audio-v1')))
+    expect(savedAudio).toEqual({ muted: true, volume: 0.35, music: false })
+    await player.locator('.audio-settings summary').click()
+    const mutedOscillators = await player.evaluate(() => window.__audioProbe.oscillators)
+    await host.getByRole('button', { name: '立即开始下一手' }).click()
+    await player.waitForTimeout(250)
+    expect(await player.evaluate(() => window.__audioProbe.oscillators)).toBe(mutedOscillators)
+
+    await player.reload()
+    await expect(player.getByRole('button', { name: '开启声音', exact: true })).toBeVisible()
+    await player.locator('.audio-settings summary').click()
+    await expect(player.getByRole('slider', { name: '音量', exact: true })).toHaveValue('0.35')
+    await expect(player.getByLabel('背景氛围')).not.toBeChecked()
+    await player.locator('.audio-settings summary').click()
+    await player.getByRole('button', { name: '开启声音', exact: true }).click()
+    await expect(player.locator('.audio-controls')).toHaveAttribute('data-audio-ready', 'true')
+    expect(await player.evaluate(() => window.__audioProbe.contexts[0]?.state)).toBe('running')
+    await expect(call).toBeVisible({ timeout: 1500 }).catch(() => {})
+    if (await call.isVisible()) await call.click()
+    await expect(player.locator('.win-celebration')).toBeVisible()
 
     await projector.emulateMedia({ reducedMotion: 'reduce' })
     await projector.reload()
