@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, Coins, Crown, Landmark, Spade, Users, Wifi, WifiOff } from 'lucide-react'
+import { Activity, Coins, Crown, Landmark, QrCode, Spade, Users, Wifi, WifiOff } from 'lucide-react'
 import { usePoker } from '../hooks/usePoker'
 import { PokerTable } from '../components/PokerTable'
 import { PlayerAvatar } from '../components/Cards'
@@ -17,6 +17,9 @@ export default function ProjectorPage() {
   const leaders = [...state.players].sort((a, b) => b.net - a.net || b.stack - a.stack)
   const current = state.players.find((player) => player.id === state.hand.currentTurn)
   const debt = state.players.reduce((sum, player) => sum + player.debt, 0)
+  const winners = state.hand.winners.map((winner) => ({ ...winner, name: state.players.find((player) => player.id === winner.id)?.name ?? '玩家' }))
+  const winnerNames = winners.length > 3 ? `${winners.slice(0, 3).map((winner) => winner.name).join(' · ')} 等 ${winners.length} 位玩家` : winners.map((winner) => winner.name).join(' · ')
+  const totalPayout = winners.reduce((sum, winner) => sum + winner.amount, 0)
   return (
     <main className="projector-page">
       <header className="projector-header">
@@ -44,14 +47,17 @@ export default function ProjectorPage() {
             <div className="leader-name"><strong>{player.name}</strong><span>{formatChips(player.stack)} 筹码{player.debt ? ` · 贷 ${formatChips(player.debt)}` : ''}</span></div>
             <b className={player.net >= 0 ? 'positive' : 'negative'}>{player.net >= 0 ? '+' : ''}{formatChips(player.net)}</b>
           </div>)}{!leaders.length && <div className="projector-empty"><Users size={28} /><p>榜单虚位以待</p></div>}</div>
-          <div className="projector-join">
-            {network && <img src={network.qrCode} alt="玩家扫码加入二维码" />}
-            <div><span>手机扫码上桌</span><strong>最多 15 位玩家</strong><small>{network?.joinUrl ?? '正在获取加入地址'}</small></div>
-          </div>
+          <details className="projector-join">
+            <summary><QrCode size={17} /><span>玩家加入</span><small>点击显示二维码</small></summary>
+            <div className="projector-qr-content">
+              {network && <img src={network.qrCode} alt="玩家扫码加入二维码" />}
+              <div><span>手机扫码上桌</span><strong>最多 15 位玩家</strong><small>{network?.joinUrl ?? '正在获取加入地址'}</small></div>
+            </div>
+          </details>
         </aside>
       </div>
 
-      {state.hand.winners.length > 0 && <WinCelebration key={`${state.hand.number}-${state.hand.winners[0].id}`} handKey={state.hand.number} name={state.players.find((player) => player.id === state.hand.winners[0].id)?.name ?? '玩家'} handName={state.hand.winners[0].handName} amount={state.hand.winners[0].amount} />}
+      {winners.length > 0 && <WinCelebration key={state.hand.number} handKey={state.hand.number} name={winnerNames} handName={winners[0].handName} amount={totalPayout} split={winners.length > 1} />}
       <footer className="projector-footer">
         <div><span>已完成手牌</span><strong>{formatChips(state.stats.completedHands)}</strong></div>
         <div><span>累计底池</span><strong>{formatChips(state.stats.totalPot)}</strong></div>

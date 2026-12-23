@@ -6,6 +6,7 @@ import { PlayerAvatar, PlayingCard } from '../components/Cards'
 import { formatChips } from '../lib/format'
 import { Modal } from '../components/Modal'
 import { PokerTable } from '../components/PokerTable'
+import { PokerChip } from '../components/PokerChip'
 import { WinCelebration } from '../components/WinCelebration'
 
 function Brand() {
@@ -31,7 +32,7 @@ function JoinScreen({ connected, busy, error, login }: ReturnType<typeof usePoke
         <div className="hero-cards" aria-hidden="true">
           <div className="hero-card hero-card-one"><PlayingCard card="As" /></div>
           <div className="hero-card hero-card-two"><PlayingCard card="Kh" /></div>
-          <span className="hero-chip chip-one">100</span><span className="hero-chip chip-two">50</span>
+          <PokerChip className="hero-chip chip-one" value={100} size={44} /><PokerChip className="hero-chip chip-two" value={50} size={44} tone="red" />
         </div>
         <div className="hero-meta"><span><ShieldCheck size={15} />家庭局域网专用</span><span><Users size={15} />最多 15 位玩家</span></div>
       </section>
@@ -194,7 +195,7 @@ export default function PlayerPage() {
           </div>
         </div>
         <div className="hole-cards">
-          {self.holeCards.length ? self.holeCards.map((card) => <PlayingCard key={card} card={card} />) : <><PlayingCard /><PlayingCard /></>}
+          {self.holeCards.length ? self.holeCards.map((card, index) => <PlayingCard key={`${state.hand.number}-${card}`} card={card} dealIndex={index} className={winner ? 'card-winner' : ''} />) : <><PlayingCard /><PlayingCard /></>}
         </div>
         {self.stack === 0 && (state.phase === 'idle' || state.phase === 'settled') && <button className="loan-callout" onClick={() => setBankOpen(true)}><Landmark size={17} />筹码已用完，向银行贷款<ChevronRight size={17} /></button>}
       </section>

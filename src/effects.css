@@ -1,0 +1,130 @@
+.poker-chip { --chip-face: oklch(0.67 0.13 82); --chip-dark: oklch(0.34 0.07 75); --chip-stripe: oklch(0.91 0.035 90); position: relative; flex: 0 0 auto; display: inline-grid; place-items: center; width: var(--chip-size); height: var(--chip-size); padding: 0; border: 0; outline: 0; border-radius: 50%; background: radial-gradient(circle at 34% 26%, oklch(0.98 0.02 90 / .5), transparent 28%), repeating-conic-gradient(from -8deg, var(--chip-stripe) 0deg 7deg, var(--chip-face) 7deg 45deg); box-shadow: 0 calc(var(--chip-size) * .055) 0 var(--chip-dark), 0 calc(var(--chip-size) * .11) 0 oklch(0.2 0.025 166 / .85), 0 calc(var(--chip-size) * .18) calc(var(--chip-size) * .2) oklch(0.1 0.02 166 / .38), inset 0 0 0 1px oklch(0.96 0.02 90 / .24); transform-style: preserve-3d; }
+.poker-chip::before { content: ""; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at 36% 28%, oklch(0.9 0.08 85 / .38), transparent 38%), var(--chip-face); box-shadow: inset 0 0 0 1px oklch(0.2 0.025 166 / .38), inset 0 calc(var(--chip-size) * .035) calc(var(--chip-size) * .06) oklch(0.96 0.02 90 / .22), 0 0 0 1px oklch(0.96 0.02 90 / .18); }
+.poker-chip::after { content: ""; position: absolute; inset: 27%; border: 1px solid oklch(0.32 0.035 75 / .35); border-radius: 50%; background: radial-gradient(circle at 36% 28%, oklch(0.97 0.025 90), oklch(0.83 0.045 85)); box-shadow: 0 0 0 calc(var(--chip-size) * .025) var(--chip-dark), inset 0 0 calc(var(--chip-size) * .07) oklch(0.45 0.05 75 / .28); }
+.poker-chip-value { position: relative; z-index: 2; color: oklch(0.26 0.035 70); font: 800 calc(var(--chip-size) * .245)/1 "Avenir Next", sans-serif; letter-spacing: -.04em; text-shadow: 0 1px oklch(0.98 0.02 90 / .5); }
+.chip-red { --chip-face: oklch(0.52 0.17 28); --chip-dark: oklch(0.3 0.09 28); }
+.chip-green { --chip-face: oklch(0.47 0.1 160); --chip-dark: oklch(0.27 0.055 160); }
+.chip-blue { --chip-face: oklch(0.48 0.12 255); --chip-dark: oklch(0.29 0.07 255); }
+.hero-chip.poker-chip { position: absolute; }
+
+.hero-card-one { animation: hero-card-one 6s ease-in-out infinite; }
+.hero-card-two { animation: hero-card-two 7s ease-in-out infinite; }
+.hero-chip { animation: hero-chip 5s ease-in-out infinite; }
+.chip-two { animation-delay: -2.4s; }
+@keyframes hero-card-one { 50% { transform: translateY(-9px) rotate(-13deg); } }
+@keyframes hero-card-two { 50% { transform: translateY(7px) rotate(10deg); } }
+@keyframes hero-chip { 50% { translate: 0 -6px; } }
+
+.card-dealt { transform-origin: 50% 100%; animation: card-deal 520ms cubic-bezier(.2, .75, .2, 1) calc(var(--deal-order) * 75ms) backwards; }
+.card-dealt::after { content: ""; position: absolute; z-index: 3; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 25%, oklch(0.98 0.02 90 / .65) 48%, transparent 70%); transform: translateX(-140%); animation: card-sheen 700ms ease-out calc(var(--deal-order) * 75ms + 160ms) backwards; }
+.community-cards { perspective: 900px; }
+.card-winner { border-color: var(--p-gold-300); box-shadow: 0 0 0 2px oklch(0.86 0.1 86 / .25), 0 0 24px oklch(0.75 0.12 82 / .45); animation: winner-card 900ms ease-out 2; }
+@keyframes card-deal {
+  0% { opacity: 0; transform: translateY(-38px) rotateX(-24deg) rotateZ(-5deg) scale(.76); }
+  70% { opacity: 1; transform: translateY(3px) rotateX(0) rotateZ(1deg) scale(1.025); }
+  100% { opacity: 1; transform: translateY(0) rotateX(0) rotateZ(0) scale(1); }
+}
+@keyframes card-sheen { to { transform: translateX(140%); } }
+@keyframes winner-card { 50% { translate: 0 -5px; } }
+
+.poker-felt::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: radial-gradient(ellipse at 50% 42%, oklch(0.72 0.1 155 / .09), transparent 58%); animation: felt-breathe 8s ease-in-out infinite; }
+.pot-display, .community-cards, .hand-message { z-index: 1; }
+.pot-chip-stack { position: relative; width: 30px; height: 25px; display: inline-block; transition: opacity 180ms ease-out; }
+.pot-chip-stack > .poker-chip { position: absolute; left: 2px; bottom: 2px; animation: chip-stack-land 380ms cubic-bezier(.2, .75, .25, 1) backwards; }
+.pot-chip-stack > .poker-chip:nth-child(2) { left: 9px; bottom: 5px; animation-delay: 45ms; }
+.pot-chip-stack > .poker-chip:nth-child(3) { left: 1px; bottom: 8px; animation-delay: 90ms; }
+@keyframes chip-stack-land { from { opacity: 0; transform: translateY(-13px) rotateX(55deg) scale(1.15); } 70% { opacity: 1; transform: translateY(1px) rotateX(0) scale(.96); } }
+.pot-display.is-empty .pot-chip-stack { opacity: .22; }
+.pot-value { display: inline-block; min-width: 2ch; animation: pot-pop 360ms cubic-bezier(.2, .8, .3, 1); }
+@keyframes pot-pop { 0% { opacity: .3; transform: translateY(6px) scale(.85); } 70% { transform: translateY(-1px) scale(1.08); } }
+@keyframes felt-breathe { 50% { opacity: .45; } }
+
+.seat { animation: seat-enter 380ms ease-out calc(var(--seat-index) * 30ms) backwards; }
+.seat.is-turn::before { content: ""; position: absolute; inset: -4px; pointer-events: none; border: 1px solid var(--p-gold-300); border-radius: 16px; animation: turn-ring 2s ease-out infinite; }
+.seat.is-all-in:not(.is-folded) { border-color: oklch(0.75 0.15 60); }
+.seat-action.all-in { background: oklch(0.64 0.17 48); color: var(--p-paper); box-shadow: 0 0 14px oklch(0.64 0.17 48 / .35); }
+.bet-chip-stream { display: none; }
+.self-panel.is-active { box-shadow: 0 0 0 1px oklch(0.75 0.12 82 / .1), 0 10px 35px oklch(0.1 0.02 166 / .25); }
+@keyframes seat-enter { from { opacity: 0; } }
+@keyframes turn-ring { 0% { opacity: .8; transform: scale(.98); } 80%, 100% { opacity: 0; transform: scale(1.08); } }
+
+.toast { animation: toast-in 240ms ease-out; }
+.modal-backdrop { animation: backdrop-in 180ms ease-out; }
+.modal-panel { animation: modal-in 240ms cubic-bezier(.2, .8, .3, 1); }
+@keyframes toast-in { from { opacity: 0; translate: 0 8px; } }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+
+.win-celebration { --win: var(--p-gold-300); position: fixed; z-index: 40; inset: 0; overflow: hidden; pointer-events: none; }
+.win-celebration.tier-signature { --win: oklch(0.88 0.15 88); }
+.win-celebration.tier-elite { --win: oklch(0.78 0.17 55); }
+.win-celebration.tier-strong { --win: oklch(0.82 0.14 165); }
+.win-flash { position: absolute; z-index: 1; inset: 0; background: radial-gradient(circle at 50% 43%, oklch(0.85 0.14 85 / .26), transparent 48%); animation: win-flash 1.6s ease-out forwards; }
+.win-rays { position: absolute; z-index: 1; left: 50%; top: 43%; width: min(620px, 110vw); aspect-ratio: 1; opacity: 0; background: repeating-conic-gradient(from 0deg, oklch(0.86 0.1 86 / .12) 0deg 4deg, transparent 4deg 18deg); mask-image: radial-gradient(circle, black, transparent 68%); animation: win-rays 2s ease-out forwards; }
+.win-rings { position: absolute; z-index: 2; left: 50%; top: 43%; }
+.win-rings i { position: absolute; left: 0; top: 0; width: 120px; height: 120px; border: 2px solid var(--win); border-radius: 50%; opacity: 0; animation: win-ring 1.7s ease-out 180ms forwards; }
+.win-rings i + i { animation-delay: 520ms; }
+.win-banner { position: absolute; z-index: 4; left: 50%; top: 43%; width: max-content; min-width: 230px; max-width: calc(100vw - 32px); padding: 20px 30px; border: 1px solid var(--win); border-radius: 16px; background: linear-gradient(145deg, oklch(0.23 0.04 166 / .97), oklch(0.16 0.03 166 / .97)); color: var(--win); box-shadow: 0 0 60px oklch(0.75 0.12 82 / .22), inset 0 0 30px oklch(0.75 0.12 82 / .07); text-align: center; opacity: 0; animation: win-banner 6.2s ease-out forwards; }
+.win-crown { display: grid; place-items: center; width: 50px; height: 50px; margin: -45px auto 8px; border-radius: 50%; background: var(--win); color: var(--p-ink); box-shadow: 0 0 28px var(--win); }
+.win-banner small { font-size: 9px; font-weight: 700; letter-spacing: .24em; }
+.win-banner h2 { margin: 4px 0; overflow-wrap: anywhere; color: var(--p-paper); font: 400 clamp(22px, 5vw, 29px)/1.3 Georgia, "Songti SC", serif; }
+.win-hand { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 650; }
+.win-banner > strong { display: block; margin-top: 5px; font-size: 28px; font-variant-numeric: tabular-nums; }
+.win-particles { position: absolute; z-index: 3; left: 50%; top: 43%; }
+.win-particles > i, .win-particles > .poker-chip { position: absolute; left: 0; top: 0; display: block; opacity: 0; animation: win-particle 1.65s ease-out var(--delay) forwards; }
+.spark-particle { width: 8px; height: 18px; border-radius: 2px; background: var(--win); }
+.tier-signature .win-banner { border-width: 2px; box-shadow: 0 0 90px oklch(0.88 0.15 88 / .35), inset 0 0 35px oklch(0.88 0.15 88 / .12); }
+.tier-elite .win-banner { border-width: 2px; }
+.is-split .win-crown { border-radius: 14px; }
+@keyframes win-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.82); }
+  9%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.98); }
+}
+@keyframes win-particle {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(.4) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(var(--r)); }
+}
+@keyframes win-flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes win-rays { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(.65); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(8deg) scale(1.08); } }
+@keyframes win-ring { 0% { opacity: .65; transform: translate(-50%, -50%) scale(.5); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); } }
+
+@media (min-width: 800px) {
+  .bet-chip-stream { position: absolute; z-index: 10; left: 50%; top: 0; display: block; pointer-events: none; }
+  .bet-chip-stream > .poker-chip { position: absolute; opacity: 0; animation: chip-to-pot 720ms cubic-bezier(.35, .05, .65, 1) forwards; }
+  .bet-chip-stream > .poker-chip:nth-child(2) { animation-delay: 65ms; }
+  .bet-chip-stream > .poker-chip:nth-child(3) { animation-delay: 130ms; }
+  .seat-ring.is-crowded .seat { width: 94px; min-height: 76px; padding: 4px; }
+  .seat-ring.is-crowded .player-avatar.compact { width: 30px; height: 30px; font-size: 14px; }
+  .seat-ring.is-crowded .seat-name { font-size: 10px; }
+  .seat-ring.is-crowded .seat-info strong { font-size: 11px; }
+  .seat-ring.is-crowded .seat-debt, .table-stage:not(.phase-settled) .seat-ring.is-crowded .seat-cards { display: none; }
+  .seat-ring.is-crowded .seat-bet { bottom: -15px; gap: 3px; padding: 1px 4px; font-size: 8px; }
+  .seat-ring.is-crowded .seat-action { top: -15px; display: none; }
+  .seat-ring.is-crowded .seat-action.all-in { display: block; }
+  .phase-settled .seat-ring.is-crowded .seat-cards { top: -19px; }
+  .phase-settled .seat-ring.is-crowded .seat-cards .playing-card.small { width: 20px; height: 28px; }
+  @keyframes chip-to-pot {
+    0% { opacity: 0; transform: translate(-50%, -50%) rotateX(60deg) scale(.55); }
+    15% { opacity: 1; }
+    48% { opacity: 1; transform: translate(calc(-50% + var(--flight-x) * .5), calc(-50% + var(--flight-y) * .4 - 52px)) rotateY(540deg) rotateZ(160deg) scale(1.08); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--flight-x)), calc(-50% + var(--flight-y))) rotateY(1080deg) rotateZ(360deg) scale(.6); }
+  }
+}
+
+@media (max-width: 799px) {
+  .hero-meta { max-width: 52%; flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+
+@media (max-width: 560px) {
+  .win-banner { width: min(320px, calc(100vw - 32px)); min-width: 0; padding: 18px 20px; }
+  .win-rays { width: 140vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .win-particles, .win-flash, .win-rays, .win-rings, .bet-chip-stream { display: none; }
+  .win-banner { animation: none !important; opacity: 1; transform: translate(-50%, -50%); }
+  .poker-felt::before, .seat.is-turn::before { animation: none !important; }
+}

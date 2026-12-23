@@ -2,6 +2,7 @@ import PlayerPage from './pages/PlayerPage'
 import HostPage from './pages/HostPage'
 import ProjectorPage from './pages/ProjectorPage'
 import './App.css'
+import './effects.css'
 
 export default function App() {
   if (window.location.pathname.startsWith('/host')) return <HostPage />
