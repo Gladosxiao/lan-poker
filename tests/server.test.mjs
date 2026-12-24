@@ -137,13 +137,19 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       assert.equal(aliceState.turnDeadline - aliceState.serverTime, 90000)
     })
 
-    await t.test('rejects out-of-turn actions and closes reveal mode at settlement', async () => {
+    await t.test('rejects out-of-turn actions, preserves the turn clock and closes reveal mode at settlement', async () => {
       const current = alice.latestState.hand.currentTurn
       const actor = current === alice.session.playerId ? alice : bob
       const observer = actor === alice ? bob : alice
       assert.equal((await acknowledge(observer, 'player:action', { type: 'fold' })).ok, false)
+      const deadlineBefore = actor.latestState.turnDeadline
+      assert.ok(Number.isFinite(deadlineBefore))
+      await new Promise((resolve) => setTimeout(resolve, 25))
       assert.equal((await acknowledge(host, 'host:reveal', { reveal: true })).ok, true)
-      await waitForState(host, (state) => state.hostReveal && state.players.every((player) => player.holeCards.length === 2))
+      const hostRevealed = await waitForState(host, (state) => state.hostReveal && state.players.every((player) => player.holeCards.length === 2))
+      assert.equal(hostRevealed.turnDeadline, deadlineBefore)
+      const actorRevealed = await waitForState(actor, (state) => state.events[0]?.text.includes('监管看牌') === true)
+      assert.equal(actorRevealed.turnDeadline, deadlineBefore)
       await new Promise((resolve) => setTimeout(resolve, 30))
       assert.ok(projector.latestState.players.every((player) => player.holeCards.length === 0))
       assert.equal((await acknowledge(projector, 'host:stop')).ok, false)
@@ -156,7 +162,7 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       assert.ok(settled.events.some((event) => event.text.includes('监管看牌已自动关闭')))
     })
 
-    await t.test('does not carry reveal mode into the next hand and rejects invalid config atomically', async () => {
+    await t.test('does not carry reveal mode into the next hand, rejects invalid config atomically and starts a fresh clock for a new turn', async () => {
       assert.equal((await acknowledge(host, 'host:reveal', { reveal: true })).ok, false)
       assert.equal((await acknowledge(host, 'host:config', { smallBlind: 500, bigBlind: 100 })).ok, false)
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -166,6 +172,16 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       await waitForState(host, (state) => state.phase === 'preflop')
       assert.equal(host.latestState.hostReveal, false)
       assert.ok(host.latestState.players.every((player) => player.holeCards.length === 0))
+      const current = host.latestState.hand.currentTurn
+      const actor = current === alice.session.playerId ? alice : bob
+      const actorState = await waitForState(actor, (state) => state.phase === 'preflop' && state.hand.currentTurn === current)
+      const previousDeadline = host.latestState.turnDeadline
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      const type = actorState.legal.callAmount ? 'call' : 'check'
+      assert.equal((await acknowledge(actor, 'player:action', { type })).ok, true)
+      const advanced = await waitForState(host, (state) => state.phase === 'preflop' && state.hand.currentTurn !== current)
+      assert.ok(Number.isFinite(advanced.turnDeadline))
+      assert.ok(advanced.turnDeadline > previousDeadline)
       assert.equal((await acknowledge(host, 'host:stop')).ok, true)
       await waitForState(host, (state) => state.phase === 'idle')
     })
@@ -176,7 +192,7 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       assert.equal((await acknowledge(alice, 'bank:repay', { amount: Number.NaN })).ok, false)
     })
 
-    await t.test('replaces a duplicate session without duplicating its seat', async () => {
+    await t.test('replaces a duplicate session and clears old presence when the socket switches seats', async () => {
       const replacement = await open()
       const replaced = new Promise((resolve) => alice.once('session:replaced', resolve))
       const login = await acknowledge(replacement, 'player:login', { token: alice.session.token })
@@ -185,6 +201,15 @@ test('authoritative HTTP and Socket.IO integration', async (t) => {
       await waitForState(replacement, (state) => state.players.find((player) => player.id === login.playerId)?.connected)
       assert.equal(replacement.latestState.players.length, 2)
       assert.equal(alice.connected, false)
+      const switched = await acknowledge(replacement, 'player:login', { token: bob.session.token })
+      assert.equal(switched.ok, true)
+      const switchedState = await waitForState(
+        replacement,
+        (state) => state.players.find((player) => player.id === alice.session.playerId)?.connected === false,
+      )
+      assert.equal(switchedState.players.find((player) => player.id === switched.playerId)?.connected, true)
+      assert.equal(switchedState.players.length, 2)
+      assert.equal(bob.connected, false)
       replacement.disconnect()
     })
 

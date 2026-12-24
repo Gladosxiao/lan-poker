@@ -139,7 +139,7 @@ function ActionPanel({ state, busy, perform }: { state: GameState; busy: boolean
         <button className="fold-button" disabled={busy} onClick={() => act('fold')}>弃牌</button>
         <button className="call-button" disabled={busy} onClick={() => act(legal.callAmount ? 'call' : 'check')}>{legal.callAmount ? `跟注 ${formatChips(legal.callAmount)}` : '让牌'}</button>
         {legal.canRaise && <button className="raise-button" disabled={busy || !Number.isSafeInteger(raiseTo) || raiseTo < legal.minRaiseTo || raiseTo > legal.maxRaiseTo} onClick={() => act(state.hand.currentBet ? 'raise' : 'bet', raiseTo)}>{state.hand.currentBet ? '加注' : '下注'} {formatChips(raiseTo)}</button>}
-        <button className="allin-button" disabled={busy} onClick={() => act('allin')}>全下</button>
+        {legal.canRaise && <button className="allin-button" disabled={busy} onClick={() => act('allin')}>全下</button>}
       </div>
     </div>
   )

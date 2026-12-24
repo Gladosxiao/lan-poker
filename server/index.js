@@ -97,6 +97,7 @@ let turnTimer = null;
 let nextTimer = null;
 let turnVersion = 0;
 let turnDeadline = null;
+let turnKey = null;
 let hostReveal = false;
 
 function publicSnapshot(socket) {
@@ -113,17 +114,23 @@ function broadcast() {
 }
 
 function schedule() {
-  clearTimeout(turnTimer);
   clearTimeout(nextTimer);
-  turnTimer = null;
   nextTimer = null;
-  turnDeadline = null;
   if (game.isActivePhase() && game.hand.currentTurn) {
     const playerId = game.hand.currentTurn;
+    const key = `${game.hand.number}:${game.hand.turnId}:${playerId}:${game.config.actionSeconds}`;
+    // 登录、断线、监管看牌等非行动广播不能给当前行动者续时。
+    if (turnTimer && turnKey === key) return;
+    clearTimeout(turnTimer);
+    turnTimer = null;
+    turnKey = null;
+    turnDeadline = null;
     const version = ++turnVersion;
+    turnKey = key;
     turnDeadline = Date.now() + game.config.actionSeconds * 1000;
     turnTimer = setTimeout(() => {
       if (version !== turnVersion || game.hand.currentTurn !== playerId || !game.isActivePhase()) return;
+      turnTimer = null;
       try {
         const legal = game.legalActions(playerId);
         game.act(playerId, legal.callAmount === 0 ? 'check' : 'fold', 0, true);
@@ -132,7 +139,14 @@ function schedule() {
         console.error('自动操作失败', error);
       }
     }, game.config.actionSeconds * 1000);
-  } else if (game.hand.phase === 'settled' && game.running && game.config.autoNext) {
+    return;
+  }
+  clearTimeout(turnTimer);
+  turnTimer = null;
+  turnKey = null;
+  turnDeadline = null;
+  turnVersion += 1;
+  if (game.hand.phase === 'settled' && game.running && game.config.autoNext) {
     const delay = Math.max(0, (game.hand.nextHandAt ?? Date.now()) - Date.now());
     nextTimer = setTimeout(() => {
       try {
@@ -181,6 +195,9 @@ io.on('connection', (socket) => {
       if (!player) {
         if (payload.token && !payload.name) throw new Error('原会话已失效，请重新输入昵称');
         player = game.addPlayer(payload.name);
+      }
+      if (socket.data.playerId && socket.data.playerId !== player.id) {
+        game.setConnected(socket.data.playerId, false);
       }
       const sockets = [...io.sockets.sockets.values()];
       const previous = sockets.find((item) => item.id !== socket.id && item.data.playerId === player.id);

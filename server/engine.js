@@ -41,6 +41,7 @@ function emptyHand() {
     winners: [],
     message: '等待房主开局',
     nextHandAt: null,
+    turnId: 0,
   };
 }
 
@@ -100,9 +101,17 @@ function validatedSavedConfig(saved) {
     ids.add(player.id);
     tokens.add(player.token);
   });
+  const handIds = new Set();
+  const invalidHand = !isValidPhase(saved.hand.phase)
+    || saved.hand.players.length > saved.players.length
+    || saved.hand.players.some((player) => {
+      const valid = player && ids.has(player.id) && !handIds.has(player.id)
+        && Number.isSafeInteger(player.totalBet) && player.totalBet >= 0;
+      if (valid) handIds.add(player.id);
+      return !valid;
+    });
   if (!Number.isSafeInteger(saved.handNumber) || saved.handNumber < 0
-    || saved.hand.players.some((player) => !player || !ids.has(player.id)
-      || !Number.isSafeInteger(player.totalBet) || player.totalBet < 0)
+    || invalidHand
     || ['completedHands', 'totalPot', 'bankIssued', 'bankRepaid']
       .some((key) => !Number.isSafeInteger(saved.stats[key]) || saved.stats[key] < 0)) {
     throw new Error('牌局存档中的手牌或统计无效');
@@ -237,6 +246,7 @@ export class PokerEngine {
         folded: false,
         allIn: false,
         acted: false,
+        actedAtBet: null,
         voluntary: false,
         lastAction: '',
       })),
@@ -251,11 +261,13 @@ export class PokerEngine {
     this.hand.bigBlindId = bigBlind.id;
     this.commit(smallBlind.id, this.config.smallBlind, '小盲');
     this.commit(bigBlind.id, this.config.bigBlind, '大盲');
-    this.hand.currentBet = Math.max(...this.hand.players.map((player) => player.bet));
+    // 短码大盲全下不会降低翻牌前的跟注底线，仍须补足完整大盲。
+    this.hand.currentBet = this.config.bigBlind;
     const first = headsUp ? smallBlind : nextItem(eligible, bigBlind.id);
     this.hand.currentTurn = first && !this.handPlayer(first.id)?.allIn
       ? first.id
       : this.nextTurn(first.id);
+    this.hand.turnId += 1;
     this.log(`第 ${this.handNumber} 手牌开始，${dealer.name} 坐庄`, 'hand');
     if (!this.hand.currentTurn) this.advanceStreet();
     return this.snapshot();
@@ -287,11 +299,14 @@ export class PokerEngine {
     }
     const callAmount = Math.min(Math.max(0, this.hand.currentBet - participant.bet), account.stack);
     const maxRaiseTo = participant.bet + account.stack;
+    const canRaise = maxRaiseTo > this.hand.currentBet
+      && (participant.actedAtBet == null
+        || this.hand.currentBet - participant.actedAtBet >= this.hand.minRaise);
     return {
       available: true,
       callAmount,
       canCheck: this.hand.currentBet === participant.bet,
-      canRaise: maxRaiseTo > this.hand.currentBet,
+      canRaise,
       minRaiseTo: Math.min(maxRaiseTo, this.hand.currentBet === 0
         ? this.config.bigBlind
         : this.hand.currentBet + this.hand.minRaise),
@@ -338,6 +353,7 @@ export class PokerEngine {
         }
         const minimum = this.hand.currentBet === 0 ? this.config.bigBlind : this.hand.currentBet + this.hand.minRaise;
         if (target < minimum && target !== maxRaiseTo) throw new Error(`最小加注到 ${minimum}`);
+        if (!legal.canRaise) throw new Error('本轮不能再次加注：未面对完整加注，只能跟注或弃牌');
         const previousBet = this.hand.currentBet;
         const paid = this.commit(playerId, target - participant.bet);
         const increase = participant.bet - previousBet;
@@ -355,18 +371,19 @@ export class PokerEngine {
     }
 
     participant.acted = true;
-    if (this.hand.phase === 'preflop' && type !== 'fold' && type !== 'check' && !participant.voluntary) {
-      const blindOnly = participant.totalBet <= this.config.bigBlind && participant.lastAction.includes('盲');
-      if (!blindOnly) {
-        participant.voluntary = true;
-        account.stats.voluntaryHands += 1;
-      }
+    participant.actedAtBet = this.hand.currentBet;
+    if (this.hand.phase === 'preflop' && ['call', 'bet', 'raise', 'allin'].includes(type) && !participant.voluntary) {
+      participant.voluntary = true;
+      account.stats.voluntaryHands += 1;
     }
     this.log(message, automatic ? 'timeout' : 'action', playerId);
 
     if (this.activeHandPlayers().length === 1) this.settleByFold();
     else if (this.roundComplete()) this.advanceStreet();
-    else this.hand.currentTurn = this.nextTurn(playerId);
+    else {
+      this.hand.currentTurn = this.nextTurn(playerId);
+      this.hand.turnId += 1;
+    }
     return this.snapshot();
   }
 
@@ -398,6 +415,7 @@ export class PokerEngine {
     this.hand.players.forEach((player) => {
       player.bet = 0;
       player.acted = false;
+      player.actedAtBet = null;
       if (!player.folded && !player.allIn) player.lastAction = '';
     });
     const labels = { flop: '翻牌圈', turn: '转牌圈', river: '河牌圈' };
@@ -408,7 +426,25 @@ export class PokerEngine {
       (player) => !player.folded && !player.allIn,
     );
     this.hand.currentTurn = firstToAct?.id ?? null;
+    this.hand.turnId += 1;
     return null;
+  }
+
+  returnUncalledBet() {
+    const contributors = this.hand.players
+      .filter((player) => player.totalBet > 0)
+      .sort((left, right) => right.totalBet - left.totalBet);
+    if (contributors.length < 2) return 0;
+    const [top, runnerUp] = contributors;
+    if (top.folded || top.totalBet <= runnerUp.totalBet) return 0;
+    const excess = top.totalBet - runnerUp.totalBet;
+    const account = this.player(top.id);
+    if (!account) return 0;
+    top.totalBet -= excess;
+    top.bet = Math.max(0, top.bet - excess);
+    account.stack += excess;
+    account.stats.totalWagered -= excess;
+    return excess;
   }
 
   buildSidePots() {
@@ -448,6 +484,7 @@ export class PokerEngine {
   settle(evaluations, foldWinnerId = null) {
     const payout = new Map();
     const handNames = new Map();
+    if (!foldWinnerId) this.returnUncalledBet();
     const pots = foldWinnerId
       ? [{ amount: this.pot(), eligible: [foldWinnerId] }]
       : this.buildSidePots();

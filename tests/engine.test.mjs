@@ -42,6 +42,24 @@ function settleWithFoldedTopContributor(game) {
   game.hand.board = ['2c', '7d', '9h', 'Jc', '3s']
 }
 
+function playUncalledBetShowdown(shortStackWins) {
+  const { game, players: [a, b] } = createGame(2, 1000)
+  a.stack = 5000
+  b.stack = 100
+  game.dealerId = b.id
+  game.startHand()
+  assert.equal(game.hand.dealerId, a.id)
+  assert.equal(game.hand.currentTurn, a.id)
+  game.handPlayer(a.id).holeCards = shortStackWins ? ['Kh', 'Qd'] : ['As', 'Ac']
+  game.handPlayer(b.id).holeCards = shortStackWins ? ['9s', '8d'] : ['Kh', 'Qd']
+  // dealBoard 会先烧牌；按 pop 顺序反向放入，得到 2c 7d 9h Jc 3s。
+  game.deck = ['3s', '6h', 'Jc', '5d', '9h', '7d', '2c', '4c']
+  game.act(a.id, 'raise', 1000)
+  assert.equal(game.hand.phase, 'settled')
+  assert.deepEqual(game.hand.board, ['2c', '7d', '9h', 'Jc', '3s'])
+  return { game, a, b }
+}
+
 test('uses 90-second turns and 36-second breaks by default', () => {
   assert.equal(DEFAULT_CONFIG.actionSeconds, 90)
   assert.equal(DEFAULT_CONFIG.nextHandSeconds, 36)
@@ -306,4 +324,239 @@ test('rejects corrupt or unsupported saves instead of resetting accounts', () =>
   const saved = game.toJSON()
   saved.players[0].stack = -100
   assert.throws(() => new PokerEngine(saved), /存档/)
+})
+
+test('keeps the full big blind as the bring-in when the big blind is short', () => {
+  const { game, players } = createGame(3, 1000)
+  players[2].stack = 30
+  const totalBefore = totalChips(game)
+  game.dealerId = players[2].id
+  game.startHand()
+  assert.equal(game.hand.dealerId, players[0].id)
+  assert.equal(game.hand.smallBlindId, players[1].id)
+  assert.equal(game.hand.bigBlindId, players[2].id)
+  assert.equal(game.handPlayer(players[2].id).bet, 30)
+  assert.equal(game.handPlayer(players[2].id).allIn, true)
+  assert.equal(game.hand.currentBet, 100)
+  assert.equal(game.hand.currentTurn, players[0].id)
+  assert.equal(game.legalActions(players[0].id).callAmount, 100)
+  assert.equal(game.legalActions(players[0].id).minRaiseTo, 200)
+
+  game.act(players[0].id, 'call')
+  assert.equal(game.hand.currentTurn, players[1].id)
+  assert.equal(game.legalActions(players[1].id).callAmount, 50)
+  game.act(players[1].id, 'call')
+  assert.equal(game.hand.phase, 'flop')
+  assert.equal(game.hand.board.length, 3)
+  assert.equal(game.pot(), 230)
+  assert.equal(totalChips(game) + game.pot(), totalBefore)
+  while (game.hand.phase !== 'settled') game.act(game.hand.currentTurn, 'check')
+  assert.equal(game.hand.board.length, 5)
+  assert.equal(totalChips(game), totalBefore)
+  assert.equal(game.hand.winners.reduce((sum, winner) => sum + winner.amount, 0), 230)
+})
+
+test('does not reopen raising after a short all-in unless a full raise is faced', () => {
+  const { game, players } = createGame(3, 1000)
+  const [dealer, smallBlind, bigBlind] = players
+  dealer.stack = 240
+  game.dealerId = bigBlind.id
+  game.startHand()
+  assert.equal(game.hand.dealerId, dealer.id)
+  game.act(dealer.id, 'call')
+  game.act(smallBlind.id, 'call')
+  game.act(bigBlind.id, 'check')
+  assert.equal(game.hand.phase, 'flop')
+  assert.equal(game.hand.currentTurn, smallBlind.id)
+
+  game.act(smallBlind.id, 'bet', 100)
+  game.act(bigBlind.id, 'call')
+  assert.equal(game.hand.currentTurn, dealer.id)
+  game.act(dealer.id, 'allin')
+  assert.equal(game.hand.currentBet, 140)
+  assert.equal(game.hand.minRaise, 100)
+  assert.equal(game.hand.currentTurn, smallBlind.id)
+
+  const legal = game.legalActions(smallBlind.id)
+  assert.equal(legal.available, true)
+  assert.equal(legal.callAmount, 40)
+  assert.equal(legal.canRaise, false)
+  const stackBefore = game.player(smallBlind.id).stack
+  const potBefore = game.pot()
+  assert.throws(() => game.act(smallBlind.id, 'raise', 240), /不能再次加注|加注权/)
+  assert.throws(() => game.act(smallBlind.id, 'allin'), /不能再次加注|加注权/)
+  assert.equal(game.player(smallBlind.id).stack, stackBefore)
+  assert.equal(game.pot(), potBefore)
+  assert.equal(game.hand.currentTurn, smallBlind.id)
+
+  game.act(smallBlind.id, 'call')
+  assert.equal(game.legalActions(bigBlind.id).canRaise, false)
+  game.act(bigBlind.id, 'call')
+  assert.equal(game.hand.phase, 'turn')
+  assert.equal(game.hand.board.length, 4)
+  assert.equal(game.legalActions(game.hand.currentTurn).canRaise, true)
+  assert.equal(totalChips(game) + game.pot(), 2240)
+})
+
+test('reopens raising when cumulative short all-ins add up to a full raise', () => {
+  const { game, players } = createGame(4, 1000)
+  const [dealer, smallBlind, bigBlind, underTheGun] = players
+  dealer.stack = 300
+  underTheGun.stack = 250
+  game.dealerId = underTheGun.id
+  game.startHand()
+  assert.equal(game.hand.dealerId, dealer.id)
+  game.act(underTheGun.id, 'call')
+  game.act(dealer.id, 'call')
+  game.act(smallBlind.id, 'call')
+  game.act(bigBlind.id, 'check')
+  assert.equal(game.hand.phase, 'flop')
+  assert.equal(game.hand.currentTurn, smallBlind.id)
+
+  game.act(smallBlind.id, 'bet', 100)
+  game.act(bigBlind.id, 'call')
+  game.act(underTheGun.id, 'allin')
+  assert.equal(game.hand.currentBet, 150)
+  assert.equal(game.hand.minRaise, 100)
+  assert.equal(game.hand.currentTurn, dealer.id)
+  game.act(dealer.id, 'allin')
+  assert.equal(game.hand.currentBet, 200)
+  assert.equal(game.hand.minRaise, 100)
+  assert.equal(game.hand.currentTurn, smallBlind.id)
+
+  const reopened = game.legalActions(smallBlind.id)
+  assert.equal(reopened.callAmount, 100)
+  assert.equal(reopened.canRaise, true)
+  assert.equal(reopened.minRaiseTo, 300)
+  game.act(smallBlind.id, 'call')
+  assert.equal(game.hand.currentTurn, bigBlind.id)
+  assert.equal(game.legalActions(bigBlind.id).canRaise, true)
+  game.act(bigBlind.id, 'call')
+  assert.equal(game.hand.phase, 'turn')
+  assert.equal(totalChips(game) + game.pot(), 2550)
+})
+
+test('counts voluntary preflop participation without treating limps or postflop bets as blinds', () => {
+  const { game, players } = createGame(3, 1000)
+  const [dealer, smallBlind, bigBlind] = players
+  game.dealerId = bigBlind.id
+  game.startHand()
+  game.act(dealer.id, 'call')
+  game.act(smallBlind.id, 'call')
+  game.act(bigBlind.id, 'check')
+
+  assert.equal(game.player(dealer.id).stats.voluntaryHands, 1)
+  assert.equal(game.player(smallBlind.id).stats.voluntaryHands, 1)
+  assert.equal(game.player(bigBlind.id).stats.voluntaryHands, 0)
+  assert.equal(game.hand.phase, 'flop')
+  game.act(smallBlind.id, 'bet', 100)
+  game.act(bigBlind.id, 'call')
+  assert.equal(game.player(bigBlind.id).stats.voluntaryHands, 0)
+  assert.equal(game.player(dealer.id).stats.voluntaryHands, 1)
+})
+
+test('rejects saved hands with duplicate participants or unknown phases before refunding', () => {
+  const { game } = createGame(2, 1000)
+  game.startHand()
+  game.act(game.hand.currentTurn, 'raise', 300)
+  const duplicate = game.toJSON()
+  duplicate.hand.players.push({ ...duplicate.hand.players[0] })
+  assert.throws(() => new PokerEngine(duplicate), /存档/)
+  const unknownPhase = game.toJSON()
+  unknownPhase.hand.phase = 'rebuy'
+  assert.throws(() => new PokerEngine(unknownPhase), /存档/)
+})
+
+test('refunds an uncalled bet and does not count a losing overbettor as a winner', () => {
+  const { game, a, b } = playUncalledBetShowdown(true)
+  assert.equal(game.pot(), 200)
+  assert.equal(totalChips(game), 5100)
+  assert.equal(a.stack, 4900)
+  assert.equal(b.stack, 200)
+  assert.equal(game.handPlayer(a.id).totalBet, 100)
+  assert.equal(game.handPlayer(a.id).bet, 100)
+  assert.equal(game.handPlayer(a.id).allIn, false)
+  assert.deepEqual(game.hand.winners, [{ id: b.id, amount: 200, handName: '一对' }])
+  assert.equal(game.hand.message, `${b.name} +200`)
+  assert.equal(game.stats.totalPot, 200)
+  assert.equal(a.stats.wins, 0)
+  assert.equal(a.stats.totalWon, 0)
+  assert.equal(a.stats.biggestPot, 0)
+  assert.equal(a.stats.totalWagered, 100)
+  assert.equal(b.stats.wins, 1)
+  assert.equal(b.stats.totalWon, 200)
+  assert.equal(b.stats.biggestPot, 200)
+  assert.equal(b.stats.totalWagered, 100)
+})
+
+test('credits a winning overbettor only with the contested pot, not the returned excess', () => {
+  const { game, a, b } = playUncalledBetShowdown(false)
+  assert.equal(game.pot(), 200)
+  assert.equal(totalChips(game), 5100)
+  assert.equal(a.stack, 5100)
+  assert.equal(b.stack, 0)
+  assert.deepEqual(game.hand.winners, [{ id: a.id, amount: 200, handName: '一对' }])
+  assert.equal(game.stats.totalPot, 200)
+  assert.equal(a.stats.wins, 1)
+  assert.equal(a.stats.totalWon, 200)
+  assert.equal(a.stats.biggestPot, 200)
+  assert.equal(a.stats.totalWagered, 100)
+  assert.equal(b.stats.wins, 0)
+  assert.equal(b.stats.totalWon, 0)
+  assert.equal(b.stats.totalWagered, 100)
+})
+
+test('conserves chips and contested-pot payouts across deterministic randomized legal play', () => {
+  let state = 0x1a2b3c4d
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+  let hands = 0
+  let actions = 0
+  for (let trial = 0; trial < 60; trial += 1) {
+    const game = new PokerEngine()
+    const count = 2 + Math.floor(random() * 5)
+    for (let index = 0; index < count; index += 1) game.addPlayer(`Fuzz${index}`)
+    game.players.forEach((player) => { player.stack = 100 + Math.floor(random() * 2400) })
+    const totalBefore = totalChips(game)
+    game.dealerId = game.players[Math.floor(random() * count)].id
+    for (let handIndex = 0; handIndex < 4; handIndex += 1) {
+      if (game.players.filter((player) => player.connected && player.stack > 0).length < 2) break
+      game.startHand()
+      hands += 1
+      let guard = 0
+      while (game.isActivePhase()) {
+        guard += 1
+        assert.ok(guard < 500, `action guard at trial ${trial} hand ${handIndex}`)
+        const legal = game.legalActions(game.hand.currentTurn)
+        assert.equal(legal.available, true)
+        const roll = random()
+        let type
+        let amount
+        if (roll < 0.08) type = 'fold'
+        else if (roll < 0.62) type = legal.callAmount === 0 ? 'check' : 'call'
+        else if (roll < 0.82 && legal.canRaise) type = 'allin'
+        else if (legal.canRaise) {
+          type = game.hand.currentBet === 0 ? 'bet' : 'raise'
+          amount = legal.minRaiseTo + Math.floor(random() * (legal.maxRaiseTo - legal.minRaiseTo + 1))
+        } else type = legal.callAmount === 0 ? 'check' : 'call'
+        game.act(game.hand.currentTurn, type, amount)
+        actions += 1
+        if (game.isActivePhase()) assert.equal(totalChips(game) + game.pot(), totalBefore)
+      }
+      assert.equal(game.hand.phase, 'settled')
+      assert.equal(totalChips(game), totalBefore)
+      assert.equal(game.pot(), game.hand.players.reduce((sum, player) => sum + player.totalBet, 0))
+      assert.equal(game.hand.winners.reduce((sum, winner) => sum + winner.amount, 0), game.pot())
+      assert.ok(game.hand.winners.length >= 1)
+      game.hand.winners.forEach((winner) => {
+        assert.ok(winner.amount > 0)
+        assert.equal(game.handPlayer(winner.id).folded, false)
+      })
+      assert.ok(game.hand.players.every((player) => player.totalBet >= 0 && player.bet >= 0))
+    }
+  }
+  assert.ok(hands > 150)
+  assert.ok(actions > 500)
 })
